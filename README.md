@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/cover.png" alt="TriageCore AI — AI policy checks backed by proof, not guesswork" width="100%" />
+</p>
+
 # TriageCore AI — Policy Verification, Contradiction Detection & Audit Workbench
 
 > **The Problem It Solves:** Most AI chatbots guess confidently when they don't know the answer, and blindly quote outdated policies when a newer memo contradicts an older rulebook. For **compliance, legal, security, and operations teams**, one hallucinated or outdated policy answer can cause regulatory fines or costly mistakes. **TriageCore AI refuses to guess when evidence is missing, catches conflicting policy versions automatically, and seals every human decision in a tamper-evident audit log.**
