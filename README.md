@@ -59,6 +59,99 @@ docker compose up --build
 
 ---
 
+## How to Use TriageCore AI (By Role)
+
+### 1. Compliance, Legal & Audit Teams (Workbench UI)
+Once both terminals above are running, open **`http://127.0.0.1:5173`**:
+1. **Ask a Policy Question:** Type *"What is the breach notification deadline?"* (or pick a suggested prompt) and press Enter.
+2. **Watch Live Verification Stages:** The workbench streams real-time SSE stages (`retrieving` → `contradictions` → `flagged` or `verified`).
+3. **Inspect Inline Redline Diffs:** When two revisions conflict (for example *72 hours* in an older policy vs. *24 hours* in a newer addendum), review the side-by-side redline showing which clause controls by effective date and exact citation scores.
+4. **Test Refusal (Zero Guessing):** Ask an out-of-scope question like *"What is our cryptocurrency payroll policy in Antarctica?"* — TriageCore explicitly **abstains** rather than inventing a rule.
+5. **Review the Approval Queue with Keyboard Shortcuts:**
+   - `j` / `k` — move down / up through pending policy conflicts
+   - `a` — approve the controlling clause and append your sign-off to the audit log
+   - `r` — reject/escalate the conflict
+   - `/` — jump straight to the question input
+   - `Esc` — close the active drawer or dialog
+6. **Confirm Tamper-Evidence:** Check the live **SHA-256 chain integrity badge** in the top bar; modifying even a single byte of `triagecore_audit.db` flips it invalid immediately.
+
+### 2. Developers / Integrators
+
+**Run grounded hybrid verification (`POST /api/v1/triage`):**
+```bash
+curl -s -X POST http://127.0.0.1:8000/api/v1/triage \
+  -H "Content-Type: application/json" \
+  -d '{
+    "query": "What is the breach notification deadline?",
+    "mode": "hybrid",
+    "top_k": 5
+  }'
+```
+Returns grounded answer, ranked `citations`, `grounding` metadata, any detected `contradictions`, and `abstained: false`. Switch `"mode"` to `"bm25"` or `"vector"` to compare retrieval modes.
+
+**Stream live Server-Sent Events (`POST /api/v1/triage/stream`):**
+```bash
+curl -N -X POST http://127.0.0.1:8000/api/v1/triage/stream \
+  -H "Content-Type: application/json" \
+  -d '{"query":"What is the breach notification deadline?","mode":"hybrid","top_k":5}'
+```
+Emits typed SSE frames: `stage`, `retrieval`, `contradictions` (if conflicts exist), `result`, and `done`.
+
+**Ingest a new versioned policy clause (`POST /api/v1/documents`):**
+```bash
+curl -i -X POST http://127.0.0.1:8000/api/v1/documents \
+  -H "Content-Type: application/json" \
+  -d '{
+    "clause_id": "POL-2026-INC-99",
+    "doc_id": "INC-ADDENDUM-2026",
+    "title": "Incident Response Addendum",
+    "version": "v3.0",
+    "effective_date": "2026-12-01",
+    "section": "4.2",
+    "topic": "breach_notification",
+    "text": "Critical security incidents must be reported to regulators within 12 hours of confirmation."
+  }'
+```
+Expected response: `201 Created` with `{"ok": true, "clause": {...}, "total_indexed": 27}`.
+
+**List pending conflicts & record a human decision:**
+```bash
+curl -s http://127.0.0.1:8000/api/v1/approvals
+
+# Replace <ITEM_ID> with an id from the response above
+curl -s -X POST http://127.0.0.1:8000/api/v1/approvals/<ITEM_ID>/decision \
+  -H "Content-Type: application/json" \
+  -d '{
+    "decision": "approved",
+    "reviewer": "Chief Compliance Officer",
+    "note": "Confirmed newer effective date controls."
+  }'
+```
+
+**Verify SHA-256 audit hash-chain integrity:**
+```bash
+curl -s http://127.0.0.1:8000/api/v1/audit/verify
+```
+Expected response: `{"valid": true, "checked": ..., ...}`.
+
+### 3. DevOps / Platform / Self-Hosters
+- **Database Path:** Set `TRIAGECORE_DB_PATH` (default: `data/triagecore_audit.db`) to mount persistent audit storage.
+- **PostgreSQL + `pgvector` Production Stack:** Run `docker compose up --build` and apply [`migrations/001_pgvector.sql`](migrations/001_pgvector.sql) for production vector storage.
+- **Health & Benchmark Endpoints:**
+  - `GET /healthz` — returns `status`, `clauses_indexed`, `audit_chain_valid`, and `audit_entries`.
+  - `GET /api/v1/evals/summary` — serves latest `evals/results.json` metrics.
+  - `GET /api/v1/audit/chain?limit=50` — fetches recent chained audit events plus integrity check.
+
+### 4. Reviewers / Hiring Managers (60-Second Check)
+```bash
+pytest -v backend/tests
+python evals/run_evals.py
+cd frontend && npm test && npm run build
+```
+Expected result: `6/6` backend tests pass (including 1-byte SHA-256 tamper detection & SSE streaming), `EVAL_GATE_PASSED` across 30 labeled queries, frontend Vitest green, and clean TypeScript/Vite build.
+
+---
+
 ## Project Structure
 
 ```text
