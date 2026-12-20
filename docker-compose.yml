@@ -1,0 +1,38 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: triagecore
+      POSTGRES_PASSWORD: triagecore_dev_password
+      POSTGRES_DB: triagecore
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./migrations/001_pgvector.sql:/docker-entrypoint-initdb.d/001_pgvector.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U triagecore"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    environment:
+      DATABASE_URL: "postgresql://triagecore:triagecore_dev_password@postgres:5432/triagecore"
+      TRIAGECORE_DB_PATH: "/app/data/triagecore_audit.db"
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    ports:
+      - "4173:80"
+    depends_on:
+      - backend
